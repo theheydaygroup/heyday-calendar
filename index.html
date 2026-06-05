@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Heyday Marketing Calendar</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Georgia, serif; background: #F2F4F1; min-height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    const SUPABASE_URL = "https://bldtaywzmrfofzztnesg.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJsZHRheXd6bXJmb2Z6enRuZXNnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg2OTczNDksImV4cCI6MjA5NDI3MzM0OX0.kZBkaVTmgMAZTO_-9i_TcBp-E87C94JbUGfs1I2VLAM";
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+    const C = {
+      feather:"#053E3F", sky:"#A0DADA", lemon:"#E9E84A",
+      offwhite:"#F2F4F1", pink:"#E6D3C4", purple:"#4F2A50",
+      pastBg:"#F5F4F2", todayBg:"#EAF6F6",
+    };
+
+    const PLATFORMS = {
+      podcast:   { label:"Podcast",         bg:"#053E3F", text:"#fff",    border:"#053E3F" },
+      "ig-grid": { label:"Instagram Grid",  bg:"#A0DADA", text:"#053E3F", border:"#72BFBF" },
+      "ig-story":{ label:"Instagram Story", bg:"#C8EDED", text:"#053E3F", border:"#8ACECE" },
+      youtube:   { label:"YouTube",         bg:"#E9E84A", text:"#053E3F", border:"#BABA1A" },
+      blog:      { label:"Blog",            bg:"#4F2A50", text:"#fff",    border:"#4F2A50" },
+      linkedin:  { label:"LinkedIn",        bg:"#7A5080", text:"#fff",    border:"#5E3A5F" },
+      popby:     { label:"Pop By",          bg:"#E6D3C4", text:"#053E3F", border:"#C4A98C" },
+    };
+
+    const PLATFORMS_PAST = {
+      podcast:   { bg:"#ccc",    text:"#fff", border:"#ccc" },
+      "ig-grid": { bg:"#ddd",    text:"#999", border:"#ccc" },
+      "ig-story":{ bg:"#e0eeee", text:"#aaa", border:"#ccc" },
+      youtube:   { bg:"#e8e8dc", text:"#aaa", border:"#ddd" },
+      blog:      { bg:"#c8b8c8", text:"#fff", border:"#bbb" },
+      linkedin:  { bg:"#d4c4d4", text:"#fff", border:"#bbb" },
+      popby:     { bg:"#ecddd6", text:"#aaa", border:"#ddd" },
+    };
+
+    const DEFAULT_GOALS = [
+      { platform:"TikTok",    freq:"2–3 posts/week (mostly reposts + 2 TikTok-specific/month)", success:"200+ views per post · 500 new followers in 6 months" },
+      { platform:"Instagram", freq:"Reels 3/week · Feed posts 4/week · Stories daily",           success:"35K views/month · 6K followers by EOY" },
+      { platform:"Facebook",  freq:"3–5 posts/week (shared from IG) + 2 community updates/week", success:"Establish baseline first" },
+      { platform:"LinkedIn",  freq:"3 posts/week (first 6 months)",                              success:"Establish baseline first" },
+      { platform:"YouTube",   freq:"2–3 long-form posts/month (first 6 months)",                 success:"1K subscribers by EOY" },
+    ];
+
+    function fmtDate(d) {
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    }
+
+    function getWeeks(year, month) {
+      const firstDay = new Date(year, month, 1);
+      let sd = (firstDay.getDay()+6)%7; if(sd>4) sd=0;
+      const start = new Date(year, month, 1-sd);
+      const weeks=[]; let d=new Date(start);
+      while(true){
+        const wk=[];
+        for(let i=0;i<5;i++){wk.push(new Date(d));d.setDate(d.getDate()+1);}
+        d.setDate(d.getDate()+2);
+        weeks.push(wk);
+        if(wk[4].getMonth()>month||wk[4].getFullYear()>year||weeks.length>6) break;
+      }
+      return weeks;
+    }
+
+    function Pill({evt, onClick, isPast}) {
+      const pc = isPast ? PLATFORMS_PAST[evt.platform] : PLATFORMS[evt.platform];
+      if(!pc) return null;
+      const pl=evt.type==="planning", dn=evt.status==="done";
+      return (
+        <div onClick={e=>{e.stopPropagation();onClick(evt);}} style={{
+          display:"flex",alignItems:"center",gap:5,
+          padding:"4px 10px",borderRadius:20,fontSize:11,fontWeight:700,
+          marginBottom:4,cursor:"pointer",overflow:"hidden",whiteSpace:"nowrap",
+          background:pl?"transparent":pc.bg,
+          color:pl?(isPast?"#bbb":pc.border):pc.text,
+          border:`1.5px ${pl?"dashed":"solid"} ${isPast?"#ccc":pc.border}`,
+          textDecoration:dn?"line-through":"none",
+          maxWidth:"100%",letterSpacing:"0.01em",
+        }}>
+          <span style={{flexShrink:0,fontSize:10}}>{dn?"✓":pl?"○":"●"}</span>
+          <span style={{overflow:"hidden",textOverflow:"ellipsis"}}>{evt.title}</span>
+        </div>
+      );
+    }
+
+    const EMPTY = {title:"",date:"",platform:"podcast",type:"planning",status:"open",notes:""};
+
+    function App() {
+      const today = new Date();
+      const todayStr = fmtDate(today);
+      const [year,setYear] = useState(today.getFullYear());
+      const [month,setMonth] = useState(today.getMonth());
+      const [events,setEvents] = useState([]);
+      const [goals,setGoals] = useState(DEFAULT_GOALS);
+      const [hidden,setHidden] = useState(new Set());
+      const [modal,setModal] = useState(null);
+      const [hovered,setHovered] = useState(null);
+      const [saving,setSaving] = useState(false);
+      const [loading,setLoading] = useState(true);
+      const [goalsOpen,setGoalsOpen] = useState(false);
+      const [editingGoal,setEditingGoal] = useState(null);
+
+      useEffect(()=>{
+        async function load(){
+          const {data,error} = await sb.from("events").select("*").order("date");
+          if(!error && data) setEvents(data);
+          const stored = localStorage.getItem("heyday-goals");
+          if(stored) setGoals(JSON.parse(stored));
+          setLoading(false);
+        }
+        load();
+      },[]);
+
+      const saveGoals = (g) => {
+        setGoals(g);
+        localStorage.setItem("heyday-goals", JSON.stringify(g));
+      };
+
+      const changeMonth=dir=>{
+        let nm=month+dir,ny=year;
+        if(nm>11){nm=0;ny++;} if(nm<0){nm=11;ny--;}
+        setMonth(nm);setYear(ny);
+      };
+
+      const toggleF=f=>setHidden(p=>{const s=new Set(p);s.has(f)?s.delete(f):s.add(f);return s;});
+      const isHidden=e=>hidden.has(e.platform)||hidden.has(e.type)||(hidden.has("done")&&e.status==="done");
+
+      const openNew=date=>setModal({mode:"new",form:{...EMPTY,date},editId:null});
+      const openEdit=evt=>setModal({mode:"edit",form:{...evt},editId:evt.id});
+      const closeModal=()=>setModal(null);
+      const upd=(k,v)=>setModal(m=>({...m,form:{...m.form,[k]:v}}));
+
+      const saveEvent=async()=>{
+        if(!modal.form.title.trim()) return;
+        setSaving(true);
+        if(modal.mode==="edit"){
+          const {id,...rest} = modal.form;
+          const {data,error} = await sb.from("events").update(rest).eq("id",modal.editId).select();
+          if(!error && data) setEvents(p=>p.map(e=>e.id===modal.editId?data[0]:e));
+        } else {
+          const {data,error} = await sb.from("events").insert([modal.form]).select();
+          if(!error && data) setEvents(p=>[...p,data[0]]);
+        }
+        setSaving(false);
+        closeModal();
+      };
+
+      const delEvent=async()=>{
+        setSaving(true);
+        await sb.from("events").delete().eq("id",modal.editId);
+        setEvents(p=>p.filter(e=>e.id!==modal.editId));
+        setSaving(false);
+        closeModal();
+      };
+
+      const updGoal=(i,field,val)=>saveGoals(goals.map((x,idx)=>idx===i?{...x,[field]:val}:x));
+      const addGoal=()=>saveGoals([...goals,{platform:"New Platform",freq:"",success:""}]);
+      const delGoal=i=>saveGoals(goals.filter((_,idx)=>idx!==i));
+
+      const selChip=(field,val,label,as)=>(
+        <button key={val} onClick={()=>upd(field,val)} style={{
+          padding:"6px 12px",borderRadius:20,fontSize:12,fontWeight:700,
+          cursor:"pointer",border:"1.5px solid",fontFamily:"inherit",
+          ...(modal?.form[field]===val?as:{background:"transparent",color:"#bbb",borderColor:"#e8e8e8"})
+        }}>{label}</button>
+      );
+
+      const FChip=({k,label})=>{
+        const active=!hidden.has(k);
+        const map={
+          podcast:   {bg:"#053E3F",color:"#fff",border:"#053E3F"},
+          "ig-grid": {bg:"#A0DADA",color:"#053E3F",border:"#72BFBF"},
+          "ig-story":{bg:"#C8EDED",color:"#053E3F",border:"#8ACECE"},
+          youtube:   {bg:"#E9E84A",color:"#053E3F",border:"#BABA1A"},
+          blog:      {bg:"#4F2A50",color:"#fff",border:"#4F2A50"},
+          linkedin:  {bg:"#7A5080",color:"#fff",border:"#5E3A5F"},
+          popby:     {bg:"#E6D3C4",color:"#053E3F",border:"#C4A98C"},
+          planning:  {bg:"transparent",color:C.feather,border:C.feather},
+          posting:   {bg:C.feather,color:"#fff",border:C.feather},
+          done:      {bg:"transparent",color:"#aaa",border:"#ddd"},
+        };
+        const s=map[k];
+        return(
+          <button onClick={()=>toggleF(k)} style={{
+            background:active?s.bg:"transparent",color:active?s.color:"#ccc",
+            borderColor:active?s.border:"#e8e8e8",
+            padding:"4px 12px",borderRadius:20,fontSize:11,fontWeight:700,
+            cursor:"pointer",border:"1.5px solid",fontFamily:"inherit",
+            borderStyle:k==="planning"?"dashed":"solid",transition:"all 0.15s",
+          }}>{label}</button>
+        );
+      };
+
+      const weeks=getWeeks(year,month);
+      const DAYS=["MON","TUE","WED","THU","FRI"];
+      const inputStyle={width:"100%",border:`1px solid ${C.pink}`,borderRadius:6,padding:"6px 9px",fontSize:11,fontFamily:"inherit",outline:"none",boxSizing:"border-box",background:"#fff",resize:"none"};
+
+      if(loading) return (
+        <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"100vh",fontFamily:"Georgia,serif",color:C.feather,fontSize:16}}>
+          Loading your calendar...
+        </div>
+      );
+
+      return (
+        <div style={{fontFamily:"Georgia,serif",background:C.offwhite,minHeight:"100vh",padding:"20px 16px"}}>
+          <div style={{maxWidth:"100%",margin:"0 auto"}}>
+
+            {/* HEADER */}
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14,flexWrap:"wrap",gap:12}}>
+              <div style={{display:"flex",alignItems:"baseline",gap:14}}>
+                <div style={{fontSize:28,fontWeight:700,color:C.feather,letterSpacing:"-0.02em"}}>Heyday Marketing Calendar</div>
+                <div style={{fontSize:15,color:"#aaa"}}>{MONTHS[month]} {year}</div>
+                {saving&&<div style={{fontSize:11,color:C.sky,fontWeight:600}}>saving...</div>}
+              </div>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <button onClick={()=>changeMonth(-1)} style={{border:`1.5px solid ${C.pink}`,background:"#fff",color:C.feather,width:34,height:34,borderRadius:8,cursor:"pointer",fontSize:18,display:"flex",alignItems:"center",justifyContent:"center"}}>‹</button>
+                <span style={{fontSize:15,fontWeight:600,color:C.feather,minWidth:140,textAlign:"center"}}>{MONTHS[month]} {year}</span>
+                <button onClick={()=>changeMonth(1)} style={{border:`1.5px solid ${C.pink}`,background:"#fff",color:C.feather,width:34,height:34,borderRadius:8,cursor:"pointer",fontSize:18,display:"flex",alignItems:"center",justifyContent:"center"}}>›</button>
+                <button onClick={()=>{setMonth(today.getMonth());setYear(today.getFullYear());}} style={{background:C.feather,color:"#fff",border:"none",padding:"8px 18px",borderRadius:8,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Today</button>
+              </div>
+            </div>
+
+            {/* GOALS */}
+            <div style={{background:"#fff",border:`1.5px solid ${C.pink}`,borderRadius:12,marginBottom:14,overflow:"hidden"}}>
+              <button onClick={()=>setGoalsOpen(o=>!o)} style={{width:"100%",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"12px 18px",background:"none",border:"none",cursor:"pointer",fontFamily:"inherit"}}>
+                <span style={{fontSize:12,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:C.feather}}>📋 Platform Goals & Success Metrics</span>
+                <span style={{fontSize:13,color:"#aaa",fontWeight:700}}>{goalsOpen?"▲":"▼"}</span>
+              </button>
+              {goalsOpen&&(
+                <div style={{padding:"0 18px 16px"}}>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(240px,1fr))",gap:10,marginBottom:12}}>
+                    {goals.map((g,i)=>(
+                      <div key={i} style={{background:C.offwhite,borderRadius:8,padding:"12px 14px",position:"relative"}}>
+                        {editingGoal===i?(
+                          <>
+                            <input value={g.platform} onChange={e=>updGoal(i,"platform",e.target.value)} style={{...inputStyle,fontWeight:700,fontSize:12,marginBottom:7,color:C.feather}}/>
+                            <div style={{fontSize:10,fontWeight:700,color:"#aaa",textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:3}}>Frequency</div>
+                            <textarea value={g.freq} onChange={e=>updGoal(i,"freq",e.target.value)} rows={2} style={{...inputStyle,marginBottom:7}}/>
+                            <div style={{fontSize:10,fontWeight:700,color:"#aaa",textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:3}}>Success Goal</div>
+                            <textarea value={g.success} onChange={e=>updGoal(i,"success",e.target.value)} rows={2} style={{...inputStyle,marginBottom:8}}/>
+                            <div style={{display:"flex",gap:8,justifyContent:"space-between"}}>
+                              <button onClick={()=>delGoal(i)} style={{fontSize:11,color:"#cc4444",background:"#fff5f5",border:"1px solid #ffcccc",borderRadius:6,padding:"4px 10px",cursor:"pointer",fontFamily:"inherit"}}>Delete</button>
+                              <button onClick={()=>setEditingGoal(null)} style={{fontSize:11,color:"#fff",background:C.feather,border:"none",borderRadius:6,padding:"4px 12px",cursor:"pointer",fontFamily:"inherit",fontWeight:700}}>Done</button>
+                            </div>
+                          </>
+                        ):(
+                          <>
+                            <div style={{fontSize:12,fontWeight:700,color:C.feather,marginBottom:5}}>{g.platform}</div>
+                            <div style={{fontSize:11,color:"#555",marginBottom:5,lineHeight:1.5}}><span style={{fontWeight:700,color:"#aaa",textTransform:"uppercase",fontSize:10,letterSpacing:"0.06em"}}>Freq · </span>{g.freq}</div>
+                            <div style={{fontSize:11,color:"#555",lineHeight:1.5}}><span style={{fontWeight:700,color:"#aaa",textTransform:"uppercase",fontSize:10,letterSpacing:"0.06em"}}>Goal · </span>{g.success}</div>
+                            <button onClick={()=>setEditingGoal(i)} style={{position:"absolute",top:10,right:10,fontSize:11,color:"#aaa",background:"none",border:"none",cursor:"pointer",padding:"2px 6px",borderRadius:4}}>✎</button>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <button onClick={addGoal} style={{fontSize:12,fontWeight:700,color:C.feather,background:C.offwhite,border:`1.5px dashed ${C.pink}`,borderRadius:8,padding:"8px 18px",cursor:"pointer",fontFamily:"inherit"}}>+ Add platform</button>
+                </div>
+              )}
+            </div>
+
+            {/* FILTERS */}
+            <div style={{background:"#fff",border:`1.5px solid ${C.pink}`,borderRadius:12,padding:"11px 18px",display:"flex",alignItems:"center",gap:7,marginBottom:14,flexWrap:"wrap"}}>
+              <span style={{fontSize:10,fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",color:"#bbb"}}>Platform</span>
+              <FChip k="podcast" label="Podcast"/>
+              <FChip k="ig-grid" label="IG Grid"/>
+              <FChip k="ig-story" label="IG Story"/>
+              <FChip k="youtube" label="YouTube"/>
+              <FChip k="blog" label="Blog"/>
+              <FChip k="linkedin" label="LinkedIn"/>
+              <FChip k="popby" label="Pop By"/>
+              <span style={{fontSize:10,fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",color:"#bbb",marginLeft:6}}>Type</span>
+              <FChip k="planning" label="Planning"/>
+              <FChip k="posting" label="Posting"/>
+              <FChip k="done" label="Done"/>
+            </div>
+
+            {/* GRID */}
+            <div style={{background:"#fff",border:`1.5px solid ${C.pink}`,borderRadius:12,overflow:"hidden"}}>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",background:"#fff",borderBottom:"1.5px solid #eee"}}>
+                {DAYS.map((d,i)=>(
+                  <div key={d} style={{padding:"13px 0",textAlign:"center",fontSize:12,fontWeight:700,letterSpacing:"0.12em",color:"#aaa",borderRight:i<4?"1.5px solid #eee":"none"}}>{d}</div>
+                ))}
+              </div>
+              {weeks.map((week,wi)=>(
+                <div key={wi} style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",borderTop:"1.5px solid #eee"}}>
+                  {week.map((day,di)=>{
+                    const ds=fmtDate(day);
+                    const isToday=ds===todayStr;
+                    const isPast=ds<todayStr;
+                    const isOther=day.getMonth()!==month;
+                    const dayEvts=events.filter(e=>e.date===ds&&!isHidden(e));
+                    const isHov=hovered===ds;
+                    let cellBg="#fff";
+                    if(isPast||isOther) cellBg=C.pastBg;
+                    if(isToday) cellBg=C.todayBg;
+                    if(!isPast&&!isToday&&isHov) cellBg="#F5FBFB";
+                    return(
+                      <div key={di}
+                        onClick={()=>openNew(ds)}
+                        onMouseEnter={()=>setHovered(ds)}
+                        onMouseLeave={()=>setHovered(null)}
+                        style={{minHeight:130,padding:"10px 10px 8px",borderRight:di<4?"1.5px solid #eee":"none",background:cellBg,position:"relative",cursor:"pointer",transition:"background 0.12s"}}>
+                        <div style={{fontSize:13,fontWeight:700,marginBottom:5,width:26,height:26,display:"flex",alignItems:"center",justifyContent:"center",borderRadius:"50%",background:isToday?C.lemon:"transparent",color:isToday?C.feather:isPast||isOther?"#ccc":"#999"}}>{day.getDate()}</div>
+                        {dayEvts.map(e=><Pill key={e.id} evt={e} onClick={openEdit} isPast={isPast}/>)}
+                        {isHov&&!isPast&&<div style={{position:"absolute",bottom:8,right:10,fontSize:18,color:C.sky,fontWeight:700}}>+</div>}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+
+            {/* MODAL */}
+            {modal&&(
+              <div onClick={closeModal} style={{position:"fixed",inset:0,background:"rgba(5,62,63,0.35)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,backdropFilter:"blur(3px)"}}>
+                <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:16,padding:28,width:460,maxWidth:"95vw",boxShadow:"0 24px 64px rgba(5,62,63,0.15)",border:`1.5px solid ${C.pink}`}}>
+                  <div style={{fontSize:20,fontWeight:700,marginBottom:20,color:C.feather}}>{modal.mode==="edit"?"Edit event":"New event"}</div>
+                  <div style={{marginBottom:14}}>
+                    <div style={{fontSize:10,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"#bbb",marginBottom:6}}>Title</div>
+                    <input value={modal.form.title} onChange={e=>upd("title",e.target.value)} placeholder="e.g., Episode 12"
+                      style={{width:"100%",border:`1.5px solid ${C.pink}`,borderRadius:8,padding:"10px 13px",fontSize:14,fontFamily:"inherit",outline:"none",boxSizing:"border-box"}}/>
+                  </div>
+                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginBottom:14}}>
+                    <div>
+                      <div style={{fontSize:10,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"#bbb",marginBottom:6}}>Date</div>
+                      <input type="date" value={modal.form.date} onChange={e=>upd("date",e.target.value)}
+                        style={{width:"100%",border:`1.5px solid ${C.pink}`,borderRadius:8,padding:"10px 13px",fontSize:14,fontFamily:"inherit",outline:"none",boxSizing:"border-box"}}/>
+                    </div>
+                    <div>
+                      <div style={{fontSize:10,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"#bbb",marginBottom:6}}>Status</div>
+                      <div style={{display:"flex",gap:8}}>
+                        {selChip("status","open","Open",{background:C.feather,color:"#fff",borderColor:C.feather})}
+                        {selChip("status","done","Done",{background:"#eee",color:"#888",borderColor:"#ccc"})}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{marginBottom:14}}>
+                    <div style={{fontSize:10,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"#bbb",marginBottom:6}}>Platform</div>
+                    <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>
+                      {selChip("platform","podcast","Podcast",  {background:"#053E3F",color:"#fff",borderColor:"#053E3F"})}
+                      {selChip("platform","ig-grid","IG Grid",   {background:"#A0DADA",color:"#053E3F",borderColor:"#72BFBF"})}
+                      {selChip("platform","ig-story","IG Story", {background:"#C8EDED",color:"#053E3F",borderColor:"#8ACECE"})}
+                      {selChip("platform","youtube","YouTube",   {background:"#E9E84A",color:"#053E3F",borderColor:"#BABA1A"})}
+                      {selChip("platform","blog","Blog",         {background:"#4F2A50",color:"#fff",borderColor:"#4F2A50"})}
+                      {selChip("platform","linkedin","LinkedIn", {background:"#7A5080",color:"#fff",borderColor:"#5E3A5F"})}
+                      {selChip("platform","popby","Pop By",      {background:"#E6D3C4",color:"#053E3F",borderColor:"#C4A98C"})}
+                    </div>
+                  </div>
+                  <div style={{marginBottom:14}}>
+                    <div style={{fontSize:10,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"#bbb",marginBottom:6}}>Type</div>
+                    <div style={{display:"flex",gap:8}}>
+                      {selChip("type","planning","Planning",{background:"transparent",color:C.feather,borderColor:C.feather})}
+                      {selChip("type","posting","Posting",  {background:C.feather,color:"#fff",borderColor:C.feather})}
+                    </div>
+                  </div>
+                  <div style={{marginBottom:20}}>
+                    <div style={{fontSize:10,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"#bbb",marginBottom:6}}>Notes</div>
+                    <textarea value={modal.form.notes} onChange={e=>upd("notes",e.target.value)} placeholder="links, references, hooks..."
+                      style={{width:"100%",border:`1.5px solid ${C.pink}`,borderRadius:8,padding:"10px 13px",fontSize:13,fontFamily:"inherit",outline:"none",resize:"vertical",minHeight:70,boxSizing:"border-box"}}/>
+                  </div>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                    {modal.mode==="edit"
+                      ?<button onClick={delEvent} style={{border:"1px solid #ffcccc",background:"#fff5f5",color:"#cc4444",padding:"7px 16px",borderRadius:8,fontSize:13,cursor:"pointer",fontFamily:"inherit",fontWeight:700}}>Delete</button>
+                      :<span/>}
+                    <div style={{display:"flex",gap:10}}>
+                      <button onClick={closeModal} style={{border:`1.5px solid ${C.pink}`,background:"transparent",padding:"9px 20px",borderRadius:8,fontSize:14,cursor:"pointer",fontFamily:"inherit"}}>Cancel</button>
+                      <button onClick={saveEvent} style={{background:C.feather,color:"#fff",border:"none",padding:"9px 24px",borderRadius:8,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Save</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+  </script>
+</body>
+</html>
